@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Demo Setup - Secure Messenger</title>
+</head>
+<body>
+    <h2>Setting up demo users: Alice, Bob, Attacker...</h2>
+    <div id="status">⏳ Please wait...</div>
+
+    <script>
+        const users = [
+            { name: "alice", password: "alicepass" },
+            { name: "bob", password: "bobpass" },
+            { name: "attacker", password: "attackerpass" }
+        ];
+
+        async function generateRSAKeys() {
+            return crypto.subtle.generateKey(
+                {
+                    name: "RSA-OAEP",
+                    modulusLength: 2048,
+                    publicExponent: new Uint8Array([1, 0, 1]),
+                    hash: "SHA-256"
+                },
+                true,
+                ["encrypt", "decrypt"]
+            );
+        }
+
+        async function exportKey(key, type) {
+            const exported = await crypto.subtle.exportKey(type, key);
+            return btoa(String.fromCharCode(...new Uint8Array(exported)));
+        }
+
+        async function setupUsers() {
+            for (const { name, password } of users) {
+                const keyPair = await generateRSAKeys();
+                const publicKey = await exportKey(keyPair.publicKey, "spki");
+                const privateKey = await exportKey(keyPair.privateKey, "pkcs8");
+
+                // Save private key locally for later login
+                localStorage.setItem(`${name}_privateKey`, privateKey);
+
+                // Register user with server
+                await fetch("http://localhost:3000/api/keys", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        user: name,
+                        password,
+                        publicKey
+                    })
+                });
+
+                console.log(`✅ Registered ${name}`);
+            }
+
+            document.getElementById("status").textContent = "✅ Demo users registered! You can now use index.html or attacker.html";
+        }
+
+        setupUsers();
+    </script>
+</body>
+</html>
